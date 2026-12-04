@@ -88,10 +88,10 @@ pub struct NewDevice {
     pub group: String,
 }
 
+// ===== 内部复用函数（tauri 命令层与 AI 工具层共用） =====
+
 /// 查询资产设备列表
-#[tauri::command]
-pub fn device_list(db: State<'_, Db>) -> Result<Vec<Device>, String> {
-    let conn = db.0.lock().unwrap();
+pub fn list_devices(conn: &Connection) -> Result<Vec<Device>, String> {
     let mut stmt = conn
         .prepare(
             "SELECT d.id, d.name, d.ip, d.port, d.kind, d.grp, d.status, \
@@ -116,52 +116,97 @@ pub fn device_list(db: State<'_, Db>) -> Result<Vec<Device>, String> {
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
 }
 
-/// 新增设备（含账号密码），成功后返回新设备
-#[tauri::command]
-pub fn device_add(db: State<'_, Db>, device: NewDevice) -> Result<Device, String> {
-    if device.name.trim().is_empty() || device.ip.trim().is_empty() {
+/// 按名称查找设备
+pub fn find_device_by_name(conn: &Connection, name: &str) -> Result<Option<Device>, String> {
+    let devices = list_devices(conn)?;
+    Ok(devices.into_iter().find(|d| d.name == name))
+}
+
+/// 创建设备（含凭证），同名冲突则报错
+pub fn create_device(
+    conn: &Connection,
+    name: &str,
+    ip: &str,
+    port: u16,
+    username: &str,
+    password: &str,
+    kind: &str,
+    group: &str,
+) -> Result<Device, String> {
+    if name.trim().is_empty() || ip.trim().is_empty() {
         return Err("名称与 IP 不能为空".to_string());
     }
-    if device.kind != "switch" && device.kind != "server" {
-        return Err("设备类型不合法".to_string());
+    if kind != "switch" && kind != "server" {
+        return Err("设备类型不合法（server / switch）".to_string());
     }
 
-    let conn = db.0.lock().unwrap();
-
     let exists: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM devices WHERE name = ?1",
-            [&device.name],
-            |r| r.get(0),
-        )
+        .query_row("SELECT COUNT(*) FROM devices WHERE name = ?1", [name], |r| r.get(0))
         .map_err(|e| e.to_string())?;
     if exists > 0 {
-        return Err(format!("同名设备「{}」已存在", device.name));
+        return Err(format!("同名设备「{name}」已存在"));
     }
 
     let id = uuid::Uuid::new_v4().to_string();
     conn.execute(
         "INSERT INTO devices (id, name, ip, port, kind, grp, status) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'ok')",
-        params![id, device.name.trim(), device.ip.trim(), device.port, device.kind, device.group.trim()],
+        params![id, name.trim(), ip.trim(), port, kind, group.trim()],
     )
     .map_err(|e| e.to_string())?;
-
     conn.execute(
         "INSERT INTO credentials (device_id, username, password) VALUES (?1, ?2, ?3)",
-        params![id, device.username, device.password],
+        params![id, username, password],
     )
     .map_err(|e| e.to_string())?;
 
     Ok(Device {
         id,
-        name: device.name.trim().to_string(),
-        ip: device.ip.trim().to_string(),
-        port: device.port,
-        kind: device.kind,
-        group: device.group.trim().to_string(),
+        name: name.trim().to_string(),
+        ip: ip.trim().to_string(),
+        port,
+        kind: kind.to_string(),
+        group: group.trim().to_string(),
         status: "ok".to_string(),
         has_auth: true,
     })
+}
+
+/// 删除设备（连同凭证），不存在则报错
+pub fn delete_device_by_id(conn: &Connection, device_id: &str) -> Result<(), String> {
+    conn.execute("DELETE FROM credentials WHERE device_id = ?1", [device_id])
+        .map_err(|e| e.to_string())?;
+    let affected = conn
+        .execute("DELETE FROM devices WHERE id = ?1", [device_id])
+        .map_err(|e| e.to_string())?;
+    if affected == 0 {
+        return Err("设备不存在".to_string());
+    }
+    Ok(())
+}
+
+// ===== Tauri 命令 =====
+
+/// 查询资产设备列表
+#[tauri::command]
+pub fn device_list(db: State<'_, Db>) -> Result<Vec<Device>, String> {
+    let conn = db.0.lock().unwrap();
+    list_devices(&conn)
+}
+
+/// 新增设备（含账号密码），成功后返回新设备
+#[tauri::command]
+pub fn device_add(db: State<'_, Db>, device: NewDevice) -> Result<Device, String> {
+    let conn = db.0.lock().unwrap();
+    create_device(
+        &conn,
+        &device.name,
+        &device.ip,
+        device.port,
+        &device.username,
+        &device.password,
+        &device.kind,
+        &device.group,
+    )
 }
 
 /// 编辑设备载荷（密码留空表示保持原密码）
@@ -267,15 +312,7 @@ pub fn credential_username(db: State<'_, Db>, device_id: String) -> Result<Strin
 #[tauri::command]
 pub fn device_delete(db: State<'_, Db>, device_id: String) -> Result<(), String> {
     let conn = db.0.lock().unwrap();
-    conn.execute("DELETE FROM credentials WHERE device_id = ?1", [&device_id])
-        .map_err(|e| e.to_string())?;
-    let affected = conn
-        .execute("DELETE FROM devices WHERE id = ?1", [&device_id])
-        .map_err(|e| e.to_string())?;
-    if affected == 0 {
-        return Err("设备不存在".to_string());
-    }
-    Ok(())
+    delete_device_by_id(&conn, &device_id)
 }
 
 /// 分组重命名（同步更新该分组下所有设备）

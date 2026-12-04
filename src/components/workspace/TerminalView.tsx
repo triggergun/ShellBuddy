@@ -11,6 +11,53 @@ import {
   sshConnect, sshKill, sshResize, sshWrite,
 } from "../../services/tauri";
 
+/** 复制到剪贴板（navigator.clipboard 不可用时回退 execCommand） */
+async function copyToClipboard(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return;
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+    } catch {
+      /* 忽略 */
+    }
+    ta.remove();
+  }
+}
+
+/** 读取剪贴板文本（失败返回空串） */
+async function readClipboard() {
+  try {
+    return await navigator.clipboard.readText();
+  } catch {
+    return "";
+  }
+}
+
+/** 从当前主题 CSS 变量读取终端配色（含选中高亮，浅色主题必须显式指定否则看不见选区） */
+function currentTermTheme() {
+  const s = getComputedStyle(document.documentElement);
+  const bg = s.getPropertyValue("--bg-term").trim() || "#0b0e12";
+  const fg = s.getPropertyValue("--term-text").trim() || "#c6d0dc";
+  const sel = s.getPropertyValue("--term-selection").trim();
+  const selFg = s.getPropertyValue("--term-selection-fg").trim();
+  return {
+    background: bg,
+    foreground: fg,
+    cursor: fg,
+    cursorAccent: bg,
+    ...(sel ? { selectionBackground: sel } : {}),
+    ...(selFg ? { selectionForeground: selFg } : {}),
+  };
+}
+
 /**
  * xterm.js 终端视图，按设备类型自动选择会话：
  * - 本地设备（无凭证）：portable-pty 本地 Shell，事件 `pty-output:{id}`
@@ -28,11 +75,7 @@ export function TerminalView() {
   useEffect(() => {
     const term = termRef.current;
     if (!term) return;
-    const style = getComputedStyle(document.documentElement);
-    term.options.theme = {
-      background: style.getPropertyValue("--bg-term").trim() || "#0b0e12",
-      foreground: style.getPropertyValue("--term-text").trim() || "#c6d0dc",
-    };
+    term.options.theme = currentTermTheme();
   }, [theme]);
 
   useEffect(() => {
@@ -45,16 +88,12 @@ export function TerminalView() {
       : `local-${activeDevice?.id ?? "default"}`;
     const eventName = isRemote ? `ssh-output:${sessionId}` : `pty-output:${sessionId}`;
 
-    // 终端底色跟随当前主题（读取 CSS 变量）
-    const rootStyle = getComputedStyle(document.documentElement);
-    const termBg = rootStyle.getPropertyValue("--bg-term").trim() || "#0b0e12";
-    const termFg = rootStyle.getPropertyValue("--term-text").trim() || "#c6d0dc";
-
     const term = new Terminal({
       fontSize: 13,
       fontFamily: 'Consolas, "Cascadia Code", monospace',
       cursorBlink: true,
-      theme: { background: termBg, foreground: termFg },
+      // 终端底色与选中色跟随当前主题（读取 CSS 变量）
+      theme: currentTermTheme(),
     });
     termRef.current = term;
     const fit = new FitAddon();
@@ -97,6 +136,26 @@ export function TerminalView() {
       term.onResize(({ cols, rows }) =>
         isRemote ? sshResize(sessionId, cols, rows) : ptyResize(sessionId, cols, rows)
       );
+
+      // Ctrl+Shift+C 复制选中内容、Ctrl+Shift+V 粘贴（Ctrl+C 仍为中断信号）
+      term.attachCustomKeyEventHandler((e) => {
+        if (e.type !== "keydown") return true;
+        const combo = (e.ctrlKey || e.metaKey) && e.shiftKey;
+        if (!combo) return true;
+        if (e.code === "KeyC") {
+          const sel = term.getSelection();
+          if (sel) copyToClipboard(sel);
+          return false;
+        }
+        if (e.code === "KeyV") {
+          readClipboard().then((text) => {
+            if (!text) return;
+            isRemote ? sshWrite(sessionId, text) : ptyWrite(sessionId, text);
+          });
+          return false;
+        }
+        return true;
+      });
       if (term.cols && term.rows) {
         isRemote ? sshResize(sessionId, term.cols, term.rows) : ptyResize(sessionId, term.cols, term.rows);
       }

@@ -70,9 +70,12 @@ export const groupDelete = (name: string) =>
 
 // ===== AI =====
 
-/** AI 生成请求载荷 */
-export interface AiGeneratePayload {
-  prompt: string;
+/** AI 对话请求载荷（Agent Loop：AI 可调用工具操作设备与 SSH） */
+export interface AiChatPayload {
+  /** 前端维护的对话历史 */
+  history: { role: string; content: string }[];
+  prompt?: string;
+  deviceId?: string;
   device?: string;
   deviceKind?: string;
   deviceIp?: string;
@@ -80,9 +83,55 @@ export interface AiGeneratePayload {
   terminalContext?: string;
 }
 
-/** AI 生成（DeepSeek / OpenAI 兼容服务） */
-export const aiGenerate = (payload: AiGeneratePayload) =>
-  invoke<string>("ai_generate", { req: payload });
+/** AI 对话（DeepSeek / OpenAI 兼容服务 + 工具调用） */
+export const aiChat = (payload: AiChatPayload) =>
+  invoke<string>("ai_chat", { req: payload });
+
+/** AI 命令执行确认结果回传 */
+export const aiConfirmReply = (id: string, approved: boolean) =>
+  invoke<void>("ai_confirm_reply", { id, approved });
+
+/** 测试 AI 服务连通性（设置页按钮） */
+export const aiTest = () => invoke<string>("ai_test");
+
+// ===== SFTP 文件传输 =====
+
+/** 远端文件条目 */
+export interface RemoteEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  size: number;
+  modified: number | null;
+}
+
+/** 远端登录用户家目录 */
+export const sftpHome = (deviceId: string) =>
+  invoke<string>("sftp_home", { deviceId });
+
+/** 浏览远端目录 */
+export const sftpList = (deviceId: string, path: string) =>
+  invoke<RemoteEntry[]>("sftp_list", { deviceId, path });
+
+/** 新建远端目录 */
+export const sftpMkdir = (deviceId: string, path: string) =>
+  invoke<void>("sftp_mkdir", { deviceId, path });
+
+/** 删除远端文件 / 空目录 */
+export const sftpRemove = (deviceId: string, path: string, isDir: boolean) =>
+  invoke<void>("sftp_remove", { deviceId, path, isDir });
+
+/** 重命名 / 移动远端文件 */
+export const sftpRename = (deviceId: string, from: string, to: string) =>
+  invoke<void>("sftp_rename", { deviceId, from, to });
+
+/** 下载远端文件（字节数组） */
+export const sftpRead = (deviceId: string, path: string) =>
+  invoke<number[]>("sftp_read", { deviceId, path });
+
+/** 上传文件（字节数组） */
+export const sftpWrite = (deviceId: string, path: string, data: number[]) =>
+  invoke<number>("sftp_write", { deviceId, path, data });
 
 /** 通用设置读写（AI 配置等） */
 export const settingGet = (key: string) =>

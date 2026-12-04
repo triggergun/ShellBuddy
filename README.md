@@ -11,6 +11,8 @@
 
 English | [简体中文](./README.zh-CN.md)
 
+**GitHub**: [github.com/triggergun/ShellBuddy](https://github.com/triggergun/ShellBuddy)
+
 </div>
 
 ---
@@ -56,6 +58,10 @@ ShellBuddy integrates the SSH client, AI chat and ops knowledge into a single wi
 ## Getting Started
 
 ```bash
+# Clone
+git clone https://github.com/triggergun/ShellBuddy.git
+cd ShellBuddy
+
 # Requirements: Node.js >= 18, stable Rust toolchain
 npm install
 
@@ -88,7 +94,7 @@ This project is open-sourced under **[GPL-3.0](./LICENSE)**:
 
 If ShellBuddy helps you, please consider sponsoring ongoing development:
 
-- **GitHub Sponsors**: `https://github.com/<your-username>/sponsor`
+- **GitHub Sponsors**: `https://github.com/sponsors/triggergun`
 - **Ko-fi**: `https://ko-fi.com/<your-id>`
 - **Afdian** (China): `https://afdian.net/a/<your-id>`
 

@@ -16,6 +16,8 @@ export function SidePanel() {
   const setActive = useSessionStore((s) => s.setActive);
   const dialogOpen = useSessionStore((s) => s.addDialogOpen);
   const setAddDialogOpen = useSessionStore((s) => s.setAddDialogOpen);
+  const sideCollapsed = useSessionStore((s) => s.sideCollapsed);
+  const setSideCollapsed = useSessionStore((s) => s.setSideCollapsed);
   const loadDevices = useSessionStore((s) => s.loadDevices);
   const createGroup = useSessionStore((s) => s.createGroup);
   const renameGroup = useSessionStore((s) => s.renameGroup);
@@ -119,11 +121,29 @@ export function SidePanel() {
     }
   };
 
+  // 折叠态：窄栏 + 展开按钮（VSCode 式）
+  if (sideCollapsed) {
+    return (
+      <div className="side collapsed">
+        <div className="side-collapsed-bar">
+          <button className="ai-collapse-toggle" title="展开资产栏" onClick={() => setSideCollapsed(false)}>
+            ⟩
+          </button>
+          <button className="ai-collapse-toggle" title="展开并添加设备" onClick={() => { setSideCollapsed(false); setAddDialogOpen(true); }}>
+            ＋
+          </button>
+          <span className="side-collapsed-label">资 产</span>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="side">
       <div className="side-head">
         <span>资产 / 设备</span>
         <div style={{ display: "flex", gap: 6 }}>
+          <button className="side-add" title="收起资产栏" onClick={() => setSideCollapsed(true)}>⟨</button>
           <button className="side-add" title="新建分组" onClick={() => openGroupModal("create")}>📁</button>
           <button className="side-add" title="添加设备" onClick={() => setAddDialogOpen(true)}>+</button>
         </div>

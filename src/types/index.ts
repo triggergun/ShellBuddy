@@ -43,6 +43,27 @@ export interface DeviceUpdatePayload {
 
 /** AI 副驾消息 */
 export interface ChatMessage {
-  role: "user" | "ai";
+  role: "user" | "ai" | "tool" | "confirm";
   content: string;
+  /** 工具卡片专用字段 */
+  name?: string;
+  command?: string;
+  ok?: boolean;
+  output?: string;
+  running?: boolean;
+  /** 命令确认卡片专用字段 */
+  id?: string;
+  device?: string;
+  explanation?: string;
+  pending?: boolean;
+  approved?: boolean;
+}
+
+/** 后端推送的 AI 工具活动事件 */
+export interface AiToolEvent {
+  phase: "start" | "done";
+  name: string;
+  command: string;
+  ok?: boolean;
+  output?: string;
 }

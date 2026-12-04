@@ -2,6 +2,7 @@ mod ai;
 mod db;
 mod error;
 mod pty;
+mod sftp;
 mod ssh;
 
 use pty::PtyManager;
@@ -23,6 +24,8 @@ pub fn run() {
         })
         .manage(PtyManager::default())
         .manage(SshManager::default())
+        .manage(ai::ConfirmManager::default())
+        .manage(sftp::SftpManager::default())
         .invoke_handler(tauri::generate_handler![
             pty::pty_spawn,
             pty::pty_write,
@@ -32,7 +35,18 @@ pub fn run() {
             ssh::ssh_write,
             ssh::ssh_resize,
             ssh::ssh_kill,
-            ai::ai_generate,
+            ssh::ssh_exec,
+            sftp::sftp_home,
+            sftp::sftp_list,
+            sftp::sftp_mkdir,
+            sftp::sftp_remove,
+            sftp::sftp_rename,
+            sftp::sftp_read,
+            sftp::sftp_write,
+            sftp::sftp_close,
+            ai::ai_chat,
+            ai::ai_confirm_reply,
+            ai::ai_test,
             db::device_list,
             db::device_add,
             db::device_update,

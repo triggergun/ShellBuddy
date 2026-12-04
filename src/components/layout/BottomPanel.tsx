@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useLogStore, type LogLevel } from "../../stores/logStore";
+import { FilePanel } from "../workspace/FilePanel";
 
-const TABS = ["执行日志", "任务追踪", "AI 验证记录"] as const;
+const TABS = ["执行日志", "文件传输", "任务追踪", "AI 验证记录"] as const;
 
 const LEVEL_CLASS: Record<LogLevel, string> = {
   INFO: "info",
@@ -31,7 +32,7 @@ export function BottomPanel() {
           <button className="btab-clear" onClick={clear} title="清空日志">清空</button>
         )}
       </div>
-      <div className="bottom-body">
+      <div className={`bottom-body${tab === "文件传输" ? " no-pad" : ""}`}>
         {tab === "执行日志" && (
           entries.length === 0 ? (
             <div className="bottom-empty">暂无日志 · 连接设备、添加资产或调用 AI 后此处会记录真实事件</div>
@@ -45,6 +46,7 @@ export function BottomPanel() {
             ))
           )
         )}
+        {tab === "文件传输" && <FilePanel />}
         {tab === "任务追踪" && (
           <div className="bottom-empty">暂无任务 · 后续支持批量巡检、变更任务编排</div>
         )}

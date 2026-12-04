@@ -22,11 +22,11 @@ function loadLayout(): { sidebar: number; ai: number; bottom: number } {
     const saved = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "{}");
     return {
       sidebar: Math.min(Math.max(saved.sidebar ?? 252, 180), 480),
-      ai: Math.min(Math.max(saved.ai ?? 340, 260), 640),
+      ai: Math.min(Math.max(saved.ai ?? 420, 260), 720),
       bottom: Math.min(Math.max(saved.bottom ?? 132, 60), 400),
     };
   } catch {
-    return { sidebar: 252, ai: 340, bottom: 132 };
+    return { sidebar: 252, ai: 420, bottom: 132 };
   }
 }
 
@@ -49,12 +49,14 @@ interface SessionState {
   activeDeviceId: string | null;
   addDialogOpen: boolean;
   aiCollapsed: boolean;
+  sideCollapsed: boolean;
   setTheme: (theme: ThemeMode) => void;
   setLayout: (patch: Partial<Layout>) => void;
   setEnv: (env: "switch" | "server") => void;
   setActive: (id: string) => void;
   setAddDialogOpen: (open: boolean) => void;
   setAiCollapsed: (collapsed: boolean) => void;
+  setSideCollapsed: (collapsed: boolean) => void;
   loadDevices: () => Promise<void>;
   createGroup: (name: string) => Promise<void>;
   renameGroup: (oldName: string, newName: string) => Promise<void>;
@@ -82,6 +84,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   activeDeviceId: null,
   addDialogOpen: false,
   aiCollapsed: localStorage.getItem(AI_COLLAPSED_KEY) === "1",
+  sideCollapsed: localStorage.getItem("shellbuddy.sideCollapsed") === "1",
 
   setTheme: (theme) => {
     applyTheme(theme);
@@ -109,6 +112,11 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   setAiCollapsed: (collapsed) => {
     localStorage.setItem(AI_COLLAPSED_KEY, collapsed ? "1" : "0");
     set({ aiCollapsed: collapsed });
+  },
+
+  setSideCollapsed: (collapsed) => {
+    localStorage.setItem("shellbuddy.sideCollapsed", collapsed ? "1" : "0");
+    set({ sideCollapsed: collapsed });
   },
 
   loadDevices: async () => {

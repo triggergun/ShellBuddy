@@ -11,6 +11,8 @@
 
 [English](./README.md) | 简体中文
 
+**GitHub**：[github.com/triggergun/ShellBuddy](https://github.com/triggergun/ShellBuddy)
+
 </div>
 
 ---
@@ -57,6 +59,10 @@ ShellBuddy 把 SSH 客户端、AI 聊天框和运维知识整合进一个窗口�
 ## 快速开始
 
 ```bash
+# 克隆仓库
+git clone https://github.com/triggergun/ShellBuddy.git
+cd ShellBuddy
+
 # 环境要求：Node.js ≥ 18、Rust 稳定版工具链
 npm install
 
@@ -89,7 +95,7 @@ npm run tauri build
 
 如果 ShellBuddy 对你有帮助，欢迎赞助支持持续开发：
 
-- **GitHub Sponsors**：`https://github.com/<your-username>/sponsor`（在仓库设置中启用后自动展示按钮）
+- **GitHub Sponsors**：`https://github.com/sponsors/triggergun`（在仓库设置中启用后自动展示按钮）
 - **爱发电**（国内）：`https://afdian.net/a/<your-id>`
 - **Ko-fi**：`https://ko-fi.com/<your-id>`
 
