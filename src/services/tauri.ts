@@ -129,9 +129,36 @@ export const sftpRename = (deviceId: string, from: string, to: string) =>
 export const sftpRead = (deviceId: string, path: string) =>
   invoke<number[]>("sftp_read", { deviceId, path });
 
-/** 上传文件（字节数组） */
+/** 上传文件（字节数组，适合小文件） */
 export const sftpWrite = (deviceId: string, path: string, data: number[]) =>
   invoke<number>("sftp_write", { deviceId, path, data });
+
+/** 分片上传：first=true 时截断建文件，之后追加 */
+export const sftpUploadChunk = (
+  deviceId: string,
+  path: string,
+  data: number[],
+  first: boolean
+) => invoke<number>("sftp_upload_chunk", { deviceId, path, data, first });
+
+// ===== 操作记录（哈希链审计） =====
+
+export interface AuditRecord {
+  id: string;
+  ts: number;
+  device: string;
+  kind: string;
+  content: string;
+  prevHash: string;
+  hash: string;
+}
+
+/** 最近操作记录（倒序） */
+export const auditList = (limit = 200) =>
+  invoke<AuditRecord[]>("audit_list", { limit });
+
+/** 导出全部记录为 JSONL（可提交到 git 做版本管理） */
+export const auditExport = () => invoke<string>("audit_export");
 
 /** 通用设置读写（AI 配置等） */
 export const settingGet = (key: string) =>

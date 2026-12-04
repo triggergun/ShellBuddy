@@ -5,7 +5,7 @@
 //! 安全说明：框架阶段密码明文入库便于联调；生产环境应改为 OS Keychain 或加密存储。
 
 use crate::error::AppResult;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::Mutex;
@@ -44,6 +44,15 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id        TEXT PRIMARY KEY,
+  ts        INTEGER NOT NULL,
+  device    TEXT NOT NULL,
+  kind      TEXT NOT NULL,
+  content   TEXT NOT NULL,
+  prev_hash TEXT NOT NULL,
+  hash      TEXT NOT NULL
 );
 "#;
 
@@ -385,4 +394,119 @@ pub fn setting_set(db: State<'_, Db>, key: String, value: String) -> Result<(), 
     )
     .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+// ===== 操作记录（哈希链审计，可导出 JSONL 交给 git 做版本管理） =====
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditRecord {
+    pub id: String,
+    pub ts: i64,
+    pub device: String,
+    pub kind: String,
+    pub content: String,
+    pub prev_hash: String,
+    pub hash: String,
+}
+
+fn now_ts() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// 追加一条操作记录：`hash = sha256(prev_hash + 设备 + 类型 + 内容 + 时间)`，形成防篡改链。
+/// 任何历史记录被改动，后续所有 hash 都会失配，可据此校验完整性。
+pub fn append_audit(conn: &Connection, device: &str, kind: &str, content: &str) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+
+    let prev_hash: String = conn
+        .query_row(
+            "SELECT hash FROM audit_log ORDER BY rowid DESC LIMIT 1",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
+
+    let ts = now_ts();
+    let id = uuid::Uuid::new_v4().to_string();
+
+    let mut hasher = Sha256::new();
+    hasher.update(prev_hash.as_bytes());
+    hasher.update(device.as_bytes());
+    hasher.update(kind.as_bytes());
+    hasher.update(content.as_bytes());
+    hasher.update(ts.to_string().as_bytes());
+    let hash = format!("{:x}", hasher.finalize());
+
+    conn.execute(
+        "INSERT INTO audit_log (id, ts, device, kind, content, prev_hash, hash) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![id, ts, device, kind, content, prev_hash, hash],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// 最近的操作记录（倒序）
+#[tauri::command]
+pub fn audit_list(db: State<'_, Db>, limit: u32) -> Result<Vec<AuditRecord>, String> {
+    let conn = db.0.lock().unwrap();
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, ts, device, kind, content, prev_hash, hash \
+             FROM audit_log ORDER BY rowid DESC LIMIT ?1",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([limit], |r| {
+            Ok(AuditRecord {
+                id: r.get(0)?,
+                ts: r.get(1)?,
+                device: r.get(2)?,
+                kind: r.get(3)?,
+                content: r.get(4)?,
+                prev_hash: r.get(5)?,
+                hash: r.get(6)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+/// 导出全部记录为 JSONL（每行一条，含前后哈希），可直接放进 git 仓库逐行 diff
+#[tauri::command]
+pub fn audit_export(db: State<'_, Db>) -> Result<String, String> {
+    let conn = db.0.lock().unwrap();
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, ts, device, kind, content, prev_hash, hash \
+             FROM audit_log ORDER BY rowid ASC",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(serde_json::json!({
+                "id": r.get::<_, String>(0)?,
+                "ts": r.get::<_, i64>(1)?,
+                "device": r.get::<_, String>(2)?,
+                "kind": r.get::<_, String>(3)?,
+                "content": r.get::<_, String>(4)?,
+                "prevHash": r.get::<_, String>(5)?,
+                "hash": r.get::<_, String>(6)?,
+            }))
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut out = String::new();
+    for row in rows {
+        let v = row.map_err(|e| e.to_string())?;
+        out.push_str(&v.to_string());
+        out.push('\n');
+    }
+    Ok(out)
 }

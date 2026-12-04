@@ -480,7 +480,19 @@ async fn execute_tool(
                 let did = device_id
                     .ok_or("当前没有选中设备。可让用户在资产树中选中设备，或用 device 参数指定设备名")?
                     .to_string();
-                (did.clone(), "当前选中设备".to_string())
+                // 取真实设备名用于确认卡片与审计记录
+                let label = {
+                    let conn = db.0.lock().unwrap();
+                    crate::db::list_devices(&conn)
+                        .ok()
+                        .and_then(|v| {
+                            v.into_iter()
+                                .find(|d| d.id == did)
+                                .map(|d| format!("{}（{}）", d.name, d.ip))
+                        })
+                        .unwrap_or_else(|| "当前选中设备".to_string())
+                };
+                (did, label)
             };
 
             // 执行前确认（默认开启，可在 AI 设置中关闭）
@@ -514,6 +526,18 @@ async fn execute_tool(
             let session_id = format!("ssh-{device_id}");
             let mut sessions = ssh.0.lock().await;
             let output = ssh::exec_in_shell(&mut sessions, &session_id, &command).await?;
+            drop(sessions);
+
+            // 审计：AI 执行的每条命令都进入哈希链记录（可导出 JSONL 交给 git 管理）
+            {
+                let conn = db.0.lock().unwrap();
+                let _ = crate::db::append_audit(
+                    &conn,
+                    &device_label,
+                    "ssh",
+                    &format!("$ {command}\n{output}"),
+                );
+            }
             if output.trim().is_empty() {
                 Ok(format!("[设备 {device_label}] 命令「{command}」执行完成，无输出（退出正常）。"))
             } else {

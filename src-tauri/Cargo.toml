@@ -28,6 +28,8 @@ russh-sftp = "2"
 # AI Provider HTTP 客户端（OpenAI 兼容协议：DeepSeek / Kimi / 通义 / Ollama 等）
 reqwest = { version = "0.12", features = ["json", "socks"] }
 uuid = { version = "1", features = ["v4"] }
+# 操作记录哈希链（防篡改审计）
+sha2 = "0.10"
 thiserror = "2"
 
 [profile.release]

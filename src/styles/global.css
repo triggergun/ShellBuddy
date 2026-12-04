@@ -554,6 +554,56 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
 .file-actions button { font-size: 10.5px; color: var(--text-dim); padding: 1px 6px; border-radius: 4px; }
 .file-actions button:hover { background: var(--bg-elevated); color: var(--text); }
 .file-actions button.danger:hover { color: var(--red); }
+/* 树形展开箭头 */
+.file-caret {
+  width: 12px; flex-shrink: 0; text-align: center; cursor: pointer;
+  color: var(--text-faint); font-size: 10px; user-select: none;
+}
+.file-caret:hover { color: var(--accent); }
+.file-caret.hidden { visibility: hidden; }
+
+/* 危险操作确认弹窗 */
+.confirm-modal { width: 460px; }
+.modal-head.danger { color: var(--red); border-bottom-color: rgba(240, 106, 106, .3); }
+.confirm-path {
+  font-family: var(--mono); font-size: 12px; color: var(--text);
+  background: var(--bg-term); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 8px 10px;
+  word-break: break-all; white-space: pre-wrap;
+}
+.btn.danger { background: var(--red); border-color: var(--red); color: #fff; }
+.btn.danger:hover { filter: brightness(1.08); }
+
+/* ===== 变更记录（哈希链审计） ===== */
+.audit-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.audit-toolbar {
+  display: flex; align-items: center; gap: 8px; padding: 5px 10px;
+  border-bottom: 1px solid var(--border-soft); flex-shrink: 0;
+}
+.audit-hint { flex: 1; font-size: 10.5px; color: var(--text-faint); }
+.audit-row { border-bottom: 1px solid var(--border-soft); }
+.audit-row:hover { background: var(--bg-hover); }
+.audit-line {
+  display: flex; align-items: center; gap: 10px;
+  padding: 5px 12px; font-size: 11px; cursor: pointer;
+}
+.audit-time { color: var(--text-faint); font-family: var(--mono); flex-shrink: 0; }
+.audit-kind {
+  flex-shrink: 0; padding: 0 6px; border-radius: 8px; font-size: 10px;
+  background: var(--bg-elevated); color: var(--text-dim); border: 1px solid var(--border-soft);
+}
+.audit-kind.ssh { color: var(--accent); border-color: rgba(91, 157, 255, .3); }
+.audit-kind.upload { color: var(--green); border-color: rgba(61, 214, 140, .3); }
+.audit-kind.delete { color: var(--red); border-color: rgba(240, 106, 106, .3); }
+.audit-device { flex-shrink: 0; color: var(--text-dim); max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audit-preview { flex: 1; color: var(--text-dim); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audit-hash { flex-shrink: 0; color: var(--text-faint); font-family: var(--mono); font-size: 10px; }
+.audit-content {
+  margin: 0; padding: 8px 12px; max-height: 220px; overflow: auto;
+  background: var(--bg-term); color: var(--term-text);
+  font-family: var(--mono); font-size: 11px; line-height: 1.55; white-space: pre-wrap;
+  word-break: break-word;
+}
 
 /* ===== 可拖拽面板分隔条（VSCode 式，加宽热区便于命中） ===== */
 .panel-resizer {
