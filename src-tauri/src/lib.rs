@@ -35,6 +35,9 @@ pub fn run() {
             ai::ai_generate,
             db::device_list,
             db::device_add,
+            db::device_delete,
+            db::group_rename,
+            db::group_delete,
             db::setting_get,
             db::setting_set,
         ])

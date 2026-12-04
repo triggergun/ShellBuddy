@@ -5,6 +5,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import "@xterm/xterm/css/xterm.css";
 import { useSessionStore } from "../../stores/sessionStore";
 import { useTerminalStore } from "../../stores/terminalStore";
+import { log } from "../../stores/logStore";
 import {
   ptyKill, ptyResize, ptySpawn, ptyWrite,
   sshConnect, sshKill, sshResize, sshWrite,
@@ -17,9 +18,22 @@ import {
  */
 export function TerminalView() {
   const hostRef = useRef<HTMLDivElement>(null);
+  const termRef = useRef<Terminal | null>(null);
+  const theme = useSessionStore((s) => s.theme);
   const activeDevice = useSessionStore((s) =>
     s.devices.find((d) => d.id === s.activeDeviceId)
   );
+
+  // 修复：主题切换时实时更新终端配色（无需重连会话）
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term) return;
+    const style = getComputedStyle(document.documentElement);
+    term.options.theme = {
+      background: style.getPropertyValue("--bg-term").trim() || "#0b0e12",
+      foreground: style.getPropertyValue("--term-text").trim() || "#c6d0dc",
+    };
+  }, [theme]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -31,7 +45,7 @@ export function TerminalView() {
       : `local-${activeDevice?.id ?? "default"}`;
     const eventName = isRemote ? `ssh-output:${sessionId}` : `pty-output:${sessionId}`;
 
-    // 终端底色跟随当前主题（读取 CSS 变量；切换主题需重连会话才会生效）
+    // 终端底色跟随当前主题（读取 CSS 变量）
     const rootStyle = getComputedStyle(document.documentElement);
     const termBg = rootStyle.getPropertyValue("--bg-term").trim() || "#0b0e12";
     const termFg = rootStyle.getPropertyValue("--term-text").trim() || "#c6d0dc";
@@ -42,6 +56,7 @@ export function TerminalView() {
       cursorBlink: true,
       theme: { background: termBg, foreground: termFg },
     });
+    termRef.current = term;
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(host);
@@ -61,14 +76,21 @@ export function TerminalView() {
       if (disposed) return;
 
       if (isRemote && activeDevice) {
-        await sshConnect(sessionId, activeDevice.id).catch((e) => {
-          term.writeln(`\x1b[31mSSH 连接失败：${String(e)}\x1b[0m`);
-          term.writeln("\x1b[90m请检查设备地址、端口与账号密码。\x1b[0m");
-        });
+        log("INFO", `正在连接 ${activeDevice.name}（${activeDevice.ip}）…`);
+        await sshConnect(sessionId, activeDevice.id)
+          .then(() => log("OK", `SSH 会话已建立：${activeDevice.name}`))
+          .catch((e) => {
+            log("ERROR", `SSH 连接失败：${activeDevice.name} · ${String(e)}`);
+            term.writeln(`\x1b[31mSSH 连接失败：${String(e)}\x1b[0m`);
+            term.writeln("\x1b[90m请检查设备地址、端口与账号密码。\x1b[0m");
+          });
       } else {
-        await ptySpawn(sessionId).catch((e) =>
-          term.writeln(`\x1b[31mPTY 会话创建失败：${String(e)}\x1b[0m`)
-        );
+        await ptySpawn(sessionId)
+          .then(() => log("OK", "本地终端会话已建立"))
+          .catch((e) => {
+            log("ERROR", `PTY 会话创建失败：${String(e)}`);
+            term.writeln(`\x1b[31mPTY 会话创建失败：${String(e)}\x1b[0m`);
+          });
       }
 
       term.onData((data) => (isRemote ? sshWrite(sessionId, data) : ptyWrite(sessionId, data)));
@@ -90,9 +112,11 @@ export function TerminalView() {
       disposed = true;
       unlisten?.();
       ro.disconnect();
+      log("INFO", `会话已断开：${sessionId}`);
       isRemote ? sshKill(sessionId).catch(() => {}) : ptyKill(sessionId).catch(() => {});
       useTerminalStore.getState().clear(sessionId);
       term.dispose();
+      termRef.current = null;
     };
   }, [activeDevice?.id, activeDevice?.hasAuth]);
 

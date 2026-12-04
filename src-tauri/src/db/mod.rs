@@ -47,34 +47,18 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 "#;
 
-/// 初始化数据库：建表 + 旧库迁移 + 种子设备
+/// 初始化数据库：建表 + 旧库迁移（不写入任何静态/种子数据）
 pub fn init(dir: &Path) -> AppResult<Db> {
     std::fs::create_dir_all(dir)?;
     let conn = Connection::open(dir.join("shellbuddy.db"))?;
     conn.execute_batch(SCHEMA)?;
     migrate(&conn);
-    seed(&conn)?;
     Ok(Db(Mutex::new(conn)))
 }
 
 /// 旧库迁移：为已存在的 devices 表补充 port 列（列已存在时忽略报错）
 fn migrate(conn: &Connection) {
     let _ = conn.execute("ALTER TABLE devices ADD COLUMN port INTEGER NOT NULL DEFAULT 22", []);
-}
-
-fn seed(conn: &Connection) -> AppResult<()> {
-    conn.execute_batch(
-        r#"
-INSERT OR IGNORE INTO devices (id, name, ip, kind, grp, status) VALUES
-  ('core-sw-01',   'core-sw-01',    '10.0.1.1',   'switch', '数据中心 · 核心', 'ok'),
-  ('core-sw-02',   'core-sw-02',    '10.0.1.2',   'switch', '数据中心 · 核心', 'ok'),
-  ('border-fw-01', 'border-fw-01',  '10.0.1.254', 'switch', '数据中心 · 核心', 'warn'),
-  ('prod-app-01',  'prod-app-01',   '10.0.20.11', 'server', '生产 · 服务器',   'ok'),
-  ('prod-db-01',   'prod-db-01',    '10.0.20.21', 'server', '生产 · 服务器',   'warn'),
-  ('prod-cache-01','prod-cache-01', '10.0.20.31', 'server', '生产 · 服务器',   'ok');
-"#,
-    )?;
-    Ok(())
 }
 
 #[derive(Debug, Serialize)]
@@ -175,6 +159,45 @@ pub fn device_add(db: State<'_, Db>, device: NewDevice) -> Result<Device, String
         status: "ok".to_string(),
         has_auth: true,
     })
+}
+
+/// 删除设备（连同其登录凭证）
+#[tauri::command]
+pub fn device_delete(db: State<'_, Db>, device_id: String) -> Result<(), String> {
+    let conn = db.0.lock().unwrap();
+    conn.execute("DELETE FROM credentials WHERE device_id = ?1", [&device_id])
+        .map_err(|e| e.to_string())?;
+    let affected = conn
+        .execute("DELETE FROM devices WHERE id = ?1", [&device_id])
+        .map_err(|e| e.to_string())?;
+    if affected == 0 {
+        return Err("设备不存在".to_string());
+    }
+    Ok(())
+}
+
+/// 分组重命名（同步更新该分组下所有设备）
+#[tauri::command]
+pub fn group_rename(db: State<'_, Db>, old: String, new_name: String) -> Result<(), String> {
+    if new_name.trim().is_empty() {
+        return Err("分组名称不能为空".to_string());
+    }
+    let conn = db.0.lock().unwrap();
+    conn.execute(
+        "UPDATE devices SET grp = ?2 WHERE grp = ?1",
+        params![old, new_name.trim()],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// 删除分组（该分组下设备移入「未分组」）
+#[tauri::command]
+pub fn group_delete(db: State<'_, Db>, name: String) -> Result<(), String> {
+    let conn = db.0.lock().unwrap();
+    conn.execute("UPDATE devices SET grp = '未分组' WHERE grp = ?1", [name])
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// 查询设备的连接凭证（供 SSH 模块使用）

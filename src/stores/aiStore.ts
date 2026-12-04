@@ -3,6 +3,7 @@ import { aiGenerate, settingGet } from "../services/tauri";
 import type { ChatMessage } from "../types";
 import { useSessionStore } from "./sessionStore";
 import { getRecentOutput } from "./terminalStore";
+import { log } from "./logStore";
 
 /** AI 副驾对话状态 */
 interface AiState {
@@ -53,6 +54,7 @@ export const useAiStore = create<AiState>((set, get) => ({
       : `local-${session.activeDeviceId ?? "default"}`;
 
     try {
+      log("INFO", `AI 请求已发送（上下文：${device?.name ?? "local"}${get().useContext ? " · 含终端输出" : ""}）`);
       const reply = await aiGenerate({
         prompt,
         device: device?.name ?? "local",
@@ -60,8 +62,10 @@ export const useAiStore = create<AiState>((set, get) => ({
         deviceIp: device?.ip,
         terminalContext: get().useContext ? getRecentOutput(sessionId) : undefined,
       });
+      log("OK", "AI 响应已接收");
       set((s) => ({ messages: [...s.messages, { role: "ai", content: reply }] }));
     } catch (e) {
+      log("ERROR", `AI 调用失败：${String(e)}`);
       set((s) => ({
         messages: [
           ...s.messages,

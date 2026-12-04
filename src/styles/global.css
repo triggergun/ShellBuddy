@@ -155,7 +155,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
 
 /* Side Panel */
 .side {
-  width: 252px; background: var(--bg-side); border-right: 1px solid var(--border);
+  width: var(--sidebar-w, 252px); min-width: 180px; background: var(--bg-side); border-right: 1px solid var(--border);
   display: flex; flex-direction: column; flex-shrink: 0;
 }
 .side-head {
@@ -238,7 +238,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
 
 /* ===== AI 副驾 ===== */
 .ai {
-  width: 340px; background: var(--bg-side); border-left: 1px solid var(--border);
+  width: var(--ai-w, 340px); min-width: 260px; background: var(--bg-side); border-left: 1px solid var(--border);
   display: flex; flex-direction: column; flex-shrink: 0;
 }
 .ai-head {
@@ -291,7 +291,7 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
 
 /* ===== 底部面板 ===== */
 .bottom {
-  height: 132px; background: var(--bg-rail); border-top: 1px solid var(--border);
+  height: var(--bottom-h, 132px); background: var(--bg-rail); border-top: 1px solid var(--border);
   display: flex; flex-direction: column; flex-shrink: 0;
 }
 .bottom-tabs {
@@ -310,12 +310,58 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
 .log-level.info { color: var(--accent); }
 .log-level.ok { color: var(--green); }
 .log-level.warn { color: var(--amber); }
-
-/* 响应式 */
-@media (max-width: 1180px) {
-  .ai { width: 300px; }
-  .side { width: 220px; }
+.log-level.error { color: var(--red); }
+.btab-count {
+  margin-left: 6px; padding: 0 5px; border-radius: 8px;
+  font-size: 9px; background: var(--bg-elevated); color: var(--text-faint);
 }
+.btab-clear { margin-left: auto; padding: 0 12px; font-size: 11px; color: var(--text-faint); display: flex; align-items: center; }
+.btab-clear:hover { color: var(--text); }
+.bottom-empty { padding: 16px; color: var(--text-faint); font-size: 12px; }
+
+/* ===== 可拖拽面板分隔条（VSCode 式） ===== */
+.panel-resizer {
+  flex-shrink: 0; background: transparent; position: relative; z-index: 10;
+  transition: background .12s;
+}
+.panel-resizer.v { width: 3px; margin: 0 -1px; cursor: col-resize; }
+.panel-resizer.h { height: 3px; margin: -1px 0; cursor: row-resize; }
+.panel-resizer:hover, .panel-resizer:active { background: var(--accent); opacity: .55; }
+
+/* ===== 右键菜单 ===== */
+.ctx-menu {
+  position: fixed; z-index: 300; min-width: 190px; padding: 4px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+}
+.ctx-menu-item {
+  width: 100%; padding: 6px 10px; border-radius: var(--radius-sm);
+  font-size: 12px; color: var(--text-dim); text-align: left;
+  display: flex; align-items: center; gap: 8px;
+}
+.ctx-menu-item:hover { background: var(--bg-hover); color: var(--text); }
+.ctx-menu-item.danger { color: var(--red); }
+.ctx-menu-item.danger:hover { background: rgba(240, 106, 106, .1); }
+
+/* 树节点操作 */
+.tree-item .del {
+  display: none; font-size: 11px; color: var(--text-faint);
+  padding: 0 2px;
+}
+.tree-item:hover .del { display: inline; }
+.tree-item:hover .meta { display: none; }
+.tree-item .del:hover { color: var(--red); }
+.side-add { font-size: 13px; color: var(--text-faint); padding: 0 3px; }
+.side-add:hover { color: var(--accent); }
+.tree-count {
+  margin-left: auto; padding: 0 6px; border-radius: 8px;
+  font-size: 9px; background: var(--bg-elevated); color: var(--text-faint);
+}
+.tree-empty-sm { padding: 4px 8px 8px 26px; font-size: 11px; color: var(--text-faint); }
+.btn.danger { background: var(--red); color: #fff; border-color: var(--red); }
+
+/* 响应式（小屏下收窄 AI 栏由用户拖拽控制，不再强制覆盖） */
 
 /* ===== 添加设备对话框 ===== */
 .modal-overlay {

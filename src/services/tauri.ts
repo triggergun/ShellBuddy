@@ -48,6 +48,18 @@ export const sshKill = (sessionId: string) =>
 export const deviceAdd = (payload: NewDevicePayload) =>
   invoke<Device>("device_add", { device: payload });
 
+/** 删除设备（连同登录凭证） */
+export const deviceDelete = (deviceId: string) =>
+  invoke<void>("device_delete", { deviceId });
+
+/** 分组重命名（同步更新该分组下所有设备） */
+export const groupRename = (oldName: string, newName: string) =>
+  invoke<void>("group_rename", { old: oldName, newName });
+
+/** 删除分组（该分组下设备移入「未分组」） */
+export const groupDelete = (name: string) =>
+  invoke<void>("group_delete", { name });
+
 // ===== AI =====
 
 /** AI 生成请求载荷 */
