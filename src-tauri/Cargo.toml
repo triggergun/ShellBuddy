@@ -1,0 +1,31 @@
+[package]
+name = "shellbuddy"
+version = "0.1.0"
+edition = "2021"
+description = "ShellBuddy · AI 运维工作台（交换机配置 / 服务器运维）"
+
+[lib]
+name = "shellbuddy_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+# 本地 PTY：Windows ConPTY / Unix PTY
+portable-pty = "0.8"
+# 本地存储：设备库、会话历史、AI 对话记录
+rusqlite = { version = "0.32", features = ["bundled"] }
+# SSH 远程会话（预留）
+russh = "0.45"
+thiserror = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
