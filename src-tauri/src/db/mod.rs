@@ -67,6 +67,7 @@ pub struct Device {
     pub id: String,
     pub name: String,
     pub ip: String,
+    pub port: u16,
     pub kind: String,
     pub group: String,
     pub status: String,
@@ -93,7 +94,7 @@ pub fn device_list(db: State<'_, Db>) -> Result<Vec<Device>, String> {
     let conn = db.0.lock().unwrap();
     let mut stmt = conn
         .prepare(
-            "SELECT d.id, d.name, d.ip, d.kind, d.grp, d.status, \
+            "SELECT d.id, d.name, d.ip, d.port, d.kind, d.grp, d.status, \
                     EXISTS(SELECT 1 FROM credentials c WHERE c.device_id = d.id) \
              FROM devices d ORDER BY d.id",
         )
@@ -104,10 +105,11 @@ pub fn device_list(db: State<'_, Db>) -> Result<Vec<Device>, String> {
                 id: r.get(0)?,
                 name: r.get(1)?,
                 ip: r.get(2)?,
-                kind: r.get(3)?,
-                group: r.get(4)?,
-                status: r.get(5)?,
-                has_auth: r.get::<_, i64>(6)? != 0,
+                port: r.get(3)?,
+                kind: r.get(4)?,
+                group: r.get(5)?,
+                status: r.get(6)?,
+                has_auth: r.get::<_, i64>(7)? != 0,
             })
         })
         .map_err(|e| e.to_string())?;
@@ -154,11 +156,111 @@ pub fn device_add(db: State<'_, Db>, device: NewDevice) -> Result<Device, String
         id,
         name: device.name.trim().to_string(),
         ip: device.ip.trim().to_string(),
+        port: device.port,
         kind: device.kind,
         group: device.group.trim().to_string(),
         status: "ok".to_string(),
         has_auth: true,
     })
+}
+
+/// 编辑设备载荷（密码留空表示保持原密码）
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceUpdate {
+    pub id: String,
+    pub name: String,
+    pub ip: String,
+    pub port: u16,
+    pub username: String,
+    pub password: Option<String>,
+    pub kind: String,
+    pub group: String,
+}
+
+/// 编辑设备（名称/IP/端口/类型/分组/凭证），成功后返回更新后的设备
+#[tauri::command]
+pub fn device_update(db: State<'_, Db>, device: DeviceUpdate) -> Result<Device, String> {
+    if device.name.trim().is_empty() || device.ip.trim().is_empty() {
+        return Err("名称与 IP 不能为空".to_string());
+    }
+    if device.kind != "switch" && device.kind != "server" {
+        return Err("设备类型不合法".to_string());
+    }
+
+    let conn = db.0.lock().unwrap();
+
+    // 同名冲突检查（排除自身）
+    let exists: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM devices WHERE name = ?1 AND id != ?2",
+            params![device.name.trim(), device.id],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if exists > 0 {
+        return Err(format!("同名设备「{}」已存在", device.name.trim()));
+    }
+
+    let affected = conn
+        .execute(
+            "UPDATE devices SET name = ?1, ip = ?2, port = ?3, kind = ?4, grp = ?5 WHERE id = ?6",
+            params![
+                device.name.trim(),
+                device.ip.trim(),
+                device.port,
+                device.kind,
+                device.group.trim(),
+                device.id
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+    if affected == 0 {
+        return Err("设备不存在".to_string());
+    }
+
+    match device.password.as_deref() {
+        // 密码有输入：更新用户名和密码
+        Some(p) if !p.is_empty() => {
+            conn.execute(
+                "INSERT INTO credentials (device_id, username, password) VALUES (?1, ?2, ?3) \
+                 ON CONFLICT(device_id) DO UPDATE SET username = excluded.username, password = excluded.password",
+                params![device.id, device.username, p],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        // 密码留空：仅更新用户名
+        _ => {
+            conn.execute(
+                "UPDATE credentials SET username = ?2 WHERE device_id = ?1",
+                params![device.id, device.username],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+
+    Ok(Device {
+        id: device.id,
+        name: device.name.trim().to_string(),
+        ip: device.ip.trim().to_string(),
+        port: device.port,
+        kind: device.kind,
+        group: device.group.trim().to_string(),
+        status: "ok".to_string(),
+        has_auth: true,
+    })
+}
+
+/// 查询设备凭证的用户名（编辑对话框回显用，不返回密码）
+#[tauri::command]
+pub fn credential_username(db: State<'_, Db>, device_id: String) -> Result<String, String> {
+    let conn = db.0.lock().unwrap();
+    conn.query_row(
+        "SELECT username FROM credentials WHERE device_id = ?1",
+        [&device_id],
+        |r| r.get(0),
+    )
+    .map_err(|_| "该设备未配置登录凭证".to_string())
 }
 
 /// 删除设备（连同其登录凭证）

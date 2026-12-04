@@ -1,107 +1,108 @@
 <div align="center">
 
-# ShellBuddy · AI 运维工作台
+# ShellBuddy · AI Ops Workbench
 
-**跨平台 AI 运维工作台：用自然语言管理交换机与服务器。SSH/PTY 终端 + AI 副驾 + 配置审查，Tauri 构建，轻量常驻。**
+**Cross-platform AI ops workbench: manage switches & servers from natural language. SSH/PTY terminal + AI copilot + config diff review. Built with Tauri, lightweight and resident.**
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](./LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-brightgreen.svg)]()
 [![Tauri](https://img.shields.io/badge/Built%20with-Tauri%202.0-24C8DB.svg)](https://tauri.app)
 [![React](https://img.shields.io/badge/Frontend-React%2019-61DAFB.svg)]()
 
-[English](./README.en.md) | 简体中文
+English | [简体中文](./README.zh-CN.md)
 
 </div>
 
 ---
 
-> **仓库 About 描述（复制粘贴用）**
+> **Repo About description (copy-paste ready)**
 >
-> - 中文：`跨平台 AI 运维工作台：用自然语言管理交换机与服务器的终端工具。SSH/PTY 终端 + AI 副驾 + 配置 Diff 审查，Tauri 构建，轻量常驻。GPL-3.0 开源。`
-> - English: `Cross-platform AI ops workbench: manage switches & servers from natural language. SSH/PTY terminal + AI copilot + config diff review. Built with Tauri. GPL-3.0.`
+> `Cross-platform AI ops workbench: manage switches & servers from natural language. SSH/PTY terminal + AI copilot + config diff review. Built with Tauri. GPL-3.0.`
 
-## 简介
+## Introduction
 
-ShellBuddy 把 SSH 客户端、AI 聊天框和运维知识整合进一个窗口，避免在多个工具间反复切换。AI 遵循「**检索 → 生成 → 验证 → 人工确认**」的安全链路，绝不直接对设备「裸写 CLI」——所有变更类操作都会先展示 Diff 与风险提示，人工确认后才执行。
+ShellBuddy integrates the SSH client, AI chat and ops knowledge into a single window, so you never have to switch between tools. The AI follows a "**Retrieve → Generate → Verify → Human Confirm**" safety loop — it never writes raw CLI to devices directly. All change operations are presented with a diff and risk notes first, and only executed after explicit human confirmation.
 
-## 功能特性
+## Features
 
-- ✅ **三栏工作台**：资产树（SQLite 存储）/ 多标签终端 / AI 副驾 / 底部日志，深色运维风格
-- ✅ **本地终端**：`portable-pty`（Windows ConPTY / Unix PTY）+ xterm.js，真实可交互
-- ✅ **SSH 远程会话**：`russh` 密码认证 + 交互式 PTY，账号密码入库管理
-- ✅ **添加服务器/交换机**：对话框录入地址与凭证，保存后自动连接
-- ✅ **AI 副驾（DeepSeek）**：接入 [DeepSeek](https://deepseek.com)（OpenAI 兼容协议），可一键切换任意兼容服务（Kimi / 通义 / OpenAI / 本地 Ollama），无需改代码
-- ✅ **AI 读终端上下文**：AI 可读取指定终端的最近输出，基于真实设备状态回答，不凭空猜测
-- ✅ **主题切换**：Dark+ / Light+ / Midnight 三套主题，VSCode 风格一键切换，自动记忆
-- ✅ **执行边界显式化**：底部日志明确标记「等待人工确认 · 确认后执行」
-- ⬜ 配置 Diff 预览数据化（AI 验证层产出真实 Diff，三档执行动作落地）
-- ⬜ SSH 密钥认证 / known_hosts 主机指纹校验
-- ⬜ NETCONF/YANG 结构化配置通道
-- ⬜ Monaco 配置编辑器 / Diff overlay
-- ⬜ RAG 检索层：厂商手册 + running-config
+- ✅ **Three-pane workbench**: asset tree (SQLite) / tabbed terminal / AI copilot / bottom log panel, dark ops-style UI
+- ✅ **Local terminal**: `portable-pty` (Windows ConPTY / Unix PTY) + xterm.js, fully interactive
+- ✅ **SSH remote sessions**: `russh` password auth + interactive PTY, credentials stored locally
+- ✅ **Add / edit / delete devices**: dialog for address & credentials, auto-connect on save
+- ✅ **Group management**: create / rename / delete groups via right-click
+- ✅ **AI copilot (DeepSeek)**: integrates [DeepSeek](https://deepseek.com) (OpenAI-compatible); switch to any compatible service (Kimi / Qwen / OpenAI / local Ollama) with zero code changes
+- ✅ **AI reads terminal context**: the AI can read recent output of a specified terminal and answers based on real device state instead of guessing
+- ✅ **Theme switcher**: Dark+ / Light+ / Midnight, VSCode-style one-click switching with persistence
+- ✅ **Resizable panels**: drag dividers like VSCode (sidebar / AI panel / bottom panel)
+- ✅ **Explicit execution boundary**: bottom logs clearly mark "waiting for human confirmation · confirm-before-execute"
+- ⬜ Data-driven config diff preview (AI verification layer producing real diffs)
+- ⬜ SSH key auth / known_hosts fingerprint verification
+- ⬜ NETCONF/YANG structured config channel
+- ⬜ Monaco config editor / diff overlay
+- ⬜ RAG retrieval layer: vendor manuals + running-config
 
-## 技术栈
+## Tech Stack
 
-| 层 | 选型 |
+| Layer | Choice |
 | --- | --- |
-| 桌面外壳 | Tauri 2.0（安装包小、内存低，适合常驻运维工具） |
-| 前端 | React 19 + TypeScript + Vite + Zustand |
-| 终端渲染 | xterm.js |
-| 本地 PTY | Rust `portable-pty` |
-| 远程 SSH | Rust `russh`（ring 加密后端，免 NASM） |
-| 本地存储 | SQLite（`rusqlite`，bundled） |
-| AI | Rust Provider 抽象 + DeepSeek / OpenAI 兼容协议（`reqwest`） |
+| Desktop shell | Tauri 2.0 (small installer, low memory footprint) |
+| Frontend | React 19 + TypeScript + Vite + Zustand |
+| Terminal rendering | xterm.js |
+| Local PTY | Rust `portable-pty` |
+| Remote SSH | Rust `russh` (ring crypto backend, no NASM required) |
+| Local storage | SQLite (`rusqlite`, bundled) |
+| AI | Rust provider abstraction + DeepSeek / OpenAI-compatible API (`reqwest`) |
 
-## 快速开始
+## Getting Started
 
 ```bash
-# 环境要求：Node.js ≥ 18、Rust 稳定版工具链
+# Requirements: Node.js >= 18, stable Rust toolchain
 npm install
 
-# 开发模式
+# Development
 npm run tauri dev
 
-# 打包发布
+# Build for release
 npm run tauri build
 ```
 
-首次运行后：点击侧栏 `+` 添加服务器（或交换机），填入 IP/端口/账号密码即可建立 SSH 会话；点击 AI 面板右上角 `⚙` 填入 DeepSeek API Key 开始 AI 对话。
+After the first launch: click `+` in the sidebar to add a server or switch (IP / port / username / password) to establish an SSH session; right-click a device to edit or delete it; click `⚙` in the AI panel header to enter your DeepSeek API key and start chatting.
 
-## AI 服务配置
+## AI Service Configuration
 
-| 设置项 | 默认值 | 说明 |
+| Setting | Default | Description |
 | --- | --- | --- |
-| API Key | 空 | DeepSeek 控制台申请（sk-…） |
-| Base URL | `https://api.deepseek.com` | 任意 OpenAI 兼容服务地址 |
-| Model | `deepseek-chat` | 模型名，如 `deepseek-reasoner`、`qwen-max`、本地 `llama3`（Ollama） |
+| API Key | empty | From the DeepSeek console (sk-…) |
+| Base URL | `https://api.deepseek.com` | Any OpenAI-compatible endpoint |
+| Model | `deepseek-chat` | e.g. `deepseek-reasoner`, `qwen-max`, local `llama3` (Ollama) |
 
-## 开源协议与商业化
+## License & Commercial Licensing
 
-本项目采用 **[GPL-3.0](./LICENSE)** 协议开源：
+This project is open-sourced under **[GPL-3.0](./LICENSE)**:
 
-- 任何个人或组织可自由使用、修改、分发，但**衍生作品必须以 GPL-3.0 开源**；
-- 如需**闭源商业授权**（OEM、内网部署、二次开发），请通过下方赞助渠道或邮箱联系作者；
-- 双重授权（GPL + Commercial）是个人开发者保护知识产权并获得回报的推荐模式。
+- Anyone may freely use, modify and distribute it, but **derivative works must also be licensed under GPL-3.0**;
+- For **proprietary commercial licensing** (OEM, on-premise deployment, custom development), contact the author via the sponsorship channels below;
+- Dual licensing (GPL + Commercial) is the recommended model for individual developers to protect their IP while earning revenue.
 
-## 赞助支持
+## Sponsorship
 
-如果 ShellBuddy 对你有帮助，欢迎赞助支持持续开发：
+If ShellBuddy helps you, please consider sponsoring ongoing development:
 
-- **GitHub Sponsors**：`https://github.com/<your-username>/sponsor`（在仓库设置中启用后自动展示按钮）
-- **爱发电**（国内）：`https://afdian.net/a/<your-id>`
-- **Ko-fi**：`https://ko-fi.com/<your-id>`
+- **GitHub Sponsors**: `https://github.com/<your-username>/sponsor`
+- **Ko-fi**: `https://ko-fi.com/<your-id>`
+- **Afdian** (China): `https://afdian.net/a/<your-id>`
 
-也欢迎 Star、提交 Issue 与 PR。
+Stars, issues and PRs are also very welcome.
 
-## 目录结构
+## Project Structure
 
-完整目录说明见 [`doc/ai提示文档书.md`](./doc/ai提示文档书.md)，核心结构：
+Full directory documentation: [`doc/ai提示文档书.md`](./doc/ai提示文档书.md). Core layout:
 
 ```
 shellbuddy/
-├── src/                  # React 前端（components / stores / services / styles / types）
-├── src-tauri/            # Rust 后端（pty / ssh / ai / db / error）
-├── doc/                  # 设计文档
+├── src/                  # React frontend (components / stores / services / styles / types)
+├── src-tauri/            # Rust backend (pty / ssh / ai / db / error)
+├── doc/                  # Design docs
 ├── LICENSE               # GPL-3.0
-└── README.md / README.en.md
+└── README.md / README.zh-CN.md
 ```

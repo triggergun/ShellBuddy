@@ -24,6 +24,7 @@ export function SidePanel() {
   const [keyword, setKeyword] = useState("");
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const [confirmDevice, setConfirmDevice] = useState<Device | null>(null);
+  const [editingDevice, setEditingDevice] = useState<Device | null>(null);
   const [groupModal, setGroupModal] = useState<GroupModal>(null);
   const [groupName, setGroupName] = useState("");
   const [error, setError] = useState("");
@@ -50,6 +51,7 @@ export function SidePanel() {
       y: e.clientY,
       items: [
         { label: "连接设备", onClick: () => setActive(d.id) },
+        { label: "编辑设备…", onClick: () => setEditingDevice(d) },
         { label: "删除设备…", danger: true, onClick: () => setConfirmDevice(d) },
       ],
     });
@@ -185,6 +187,9 @@ export function SidePanel() {
         <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />
       )}
       {dialogOpen && <AddDeviceDialog />}
+      {editingDevice && (
+        <AddDeviceDialog device={editingDevice} onClose={() => setEditingDevice(null)} />
+      )}
 
       {confirmDevice && (
         <div className="modal-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) setConfirmDevice(null); }}>

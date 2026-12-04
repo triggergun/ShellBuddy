@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Device, NewDevicePayload } from "../types";
+import type { Device, DeviceUpdatePayload, NewDevicePayload } from "../types";
 
 /**
  * Tauri 后端命令封装层。
@@ -47,6 +47,14 @@ export const sshKill = (sessionId: string) =>
 /** 新增设备（含账号密码），成功返回新设备 */
 export const deviceAdd = (payload: NewDevicePayload) =>
   invoke<Device>("device_add", { device: payload });
+
+/** 编辑设备（密码留空表示保持原密码） */
+export const deviceUpdate = (payload: DeviceUpdatePayload) =>
+  invoke<Device>("device_update", { device: payload });
+
+/** 查询设备凭证的用户名（编辑对话框回显，不返回密码） */
+export const credentialGetUsername = (deviceId: string) =>
+  invoke<string>("credential_username", { deviceId });
 
 /** 删除设备（连同登录凭证） */
 export const deviceDelete = (deviceId: string) =>

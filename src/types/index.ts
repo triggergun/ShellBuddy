@@ -10,6 +10,7 @@ export interface Device {
   id: string;
   name: string;
   ip: string;
+  port: number;
   kind: EnvMode;
   group: string;
   status: DeviceStatus;
@@ -24,6 +25,18 @@ export interface NewDevicePayload {
   port: number;
   username: string;
   password: string;
+  kind: EnvMode;
+  group: string;
+}
+
+/** 编辑设备载荷（密码留空表示保持原密码） */
+export interface DeviceUpdatePayload {
+  id: string;
+  name: string;
+  ip: string;
+  port: number;
+  username: string;
+  password?: string;
   kind: EnvMode;
   group: string;
 }
