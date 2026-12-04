@@ -1,6 +1,7 @@
 import { useSessionStore } from "../../stores/sessionStore";
+import { ThemeSwitcher } from "./ThemeSwitcher";
 
-/** 顶部标题栏：品牌 + 交换机/服务器模式切换 + 执行边界提示 */
+/** 顶部标题栏：品牌 + 交换机/服务器模式切换 + 执行边界提示 + 主题切换 */
 export function TitleBar() {
   const env = useSessionStore((s) => s.env);
   const setEnv = useSessionStore((s) => s.setEnv);
@@ -23,6 +24,7 @@ export function TitleBar() {
       <div className="exec-boundary">
         <span>🔒</span> 执行边界：确认后执行
       </div>
+      <ThemeSwitcher />
     </div>
   );
 }

@@ -1,9 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { Device, NewDevicePayload } from "../types";
 
 /**
  * Tauri 后端命令封装层。
  * 前端组件不直接调用 invoke，统一从这里走，便于 mock 与类型收敛。
  */
+
+// ===== 本地 PTY =====
 
 /** 创建本地 PTY 会话（Windows ConPTY / Unix PTY） */
 export const ptySpawn = (sessionId: string, shell?: string) =>
@@ -21,10 +24,49 @@ export const ptyResize = (sessionId: string, cols: number, rows: number) =>
 export const ptyKill = (sessionId: string) =>
   invoke<void>("pty_kill", { sessionId });
 
-/** SSH 远程会话（后端尚未实现） */
-export const sshConnect = (host: string, port: number, username: string) =>
-  invoke<string>("ssh_connect", { host, port, username });
+// ===== SSH 远程会话 =====
 
-/** AI 生成候选配置（后端 Agent Loop 尚未实现，返回占位） */
-export const aiGenerate = (prompt: string, device: string) =>
-  invoke<string>("ai_generate", { prompt, device });
+/** 建立 SSH 连接（按设备 ID 从后端数据库读取凭证） */
+export const sshConnect = (sessionId: string, deviceId: string) =>
+  invoke<void>("ssh_connect", { sessionId, deviceId });
+
+/** 向 SSH 会话写入输入 */
+export const sshWrite = (sessionId: string, data: string) =>
+  invoke<void>("ssh_write", { sessionId, data });
+
+/** 调整 SSH 终端尺寸 */
+export const sshResize = (sessionId: string, cols: number, rows: number) =>
+  invoke<void>("ssh_resize", { sessionId, cols, rows });
+
+/** 关闭 SSH 会话 */
+export const sshKill = (sessionId: string) =>
+  invoke<void>("ssh_kill", { sessionId });
+
+// ===== 资产设备 =====
+
+/** 新增设备（含账号密码），成功返回新设备 */
+export const deviceAdd = (payload: NewDevicePayload) =>
+  invoke<Device>("device_add", { device: payload });
+
+// ===== AI =====
+
+/** AI 生成请求载荷 */
+export interface AiGeneratePayload {
+  prompt: string;
+  device?: string;
+  deviceKind?: string;
+  deviceIp?: string;
+  /** 指定终端的最近输出（AI 上下文） */
+  terminalContext?: string;
+}
+
+/** AI 生成（DeepSeek / OpenAI 兼容服务） */
+export const aiGenerate = (payload: AiGeneratePayload) =>
+  invoke<string>("ai_generate", { req: payload });
+
+/** 通用设置读写（AI 配置等） */
+export const settingGet = (key: string) =>
+  invoke<string | null>("setting_get", { key });
+
+export const settingSet = (key: string, value: string) =>
+  invoke<void>("setting_set", { key, value });

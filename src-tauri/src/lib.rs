@@ -4,15 +4,15 @@ mod error;
 mod pty;
 mod ssh;
 
-use db::Db;
 use pty::PtyManager;
+use ssh::SshManager;
 use tauri::Manager;
 
 /// Tauri 应用入口：注册状态与命令
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
-            // 初始化本地 SQLite（设备库 / 会话历史 / AI 对话记录）
+            // 初始化本地 SQLite（设备库 / 凭证 / 会话历史 / AI 对话记录）
             let dir = app
                 .path()
                 .app_data_dir()
@@ -22,14 +22,21 @@ pub fn run() {
             Ok(())
         })
         .manage(PtyManager::default())
+        .manage(SshManager::default())
         .invoke_handler(tauri::generate_handler![
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,
             pty::pty_kill,
             ssh::ssh_connect,
+            ssh::ssh_write,
+            ssh::ssh_resize,
+            ssh::ssh_kill,
             ai::ai_generate,
             db::device_list,
+            db::device_add,
+            db::setting_get,
+            db::setting_set,
         ])
         .run(tauri::generate_context!())
         .expect("ShellBuddy 启动失败");

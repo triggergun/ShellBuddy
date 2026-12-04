@@ -1,9 +1,12 @@
 //! 本地存储：SQLite（rusqlite，bundled 编译）。
-//! 存储：资产设备库、会话历史、AI 对话记录。数据库文件位于应用数据目录。
+//! 存储：资产设备库、登录凭证、会话历史、AI 对话记录。
+//! 数据库文件位于应用数据目录。
+//!
+//! 安全说明：框架阶段密码明文入库便于联调；生产环境应改为 OS Keychain 或加密存储。
 
 use crate::error::AppResult;
-use rusqlite::Connection;
-use serde::Serialize;
+use rusqlite::{params, Connection};
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::Mutex;
 use tauri::State;
@@ -15,9 +18,15 @@ CREATE TABLE IF NOT EXISTS devices (
   id     TEXT PRIMARY KEY,
   name   TEXT NOT NULL,
   ip     TEXT NOT NULL,
+  port   INTEGER NOT NULL DEFAULT 22,
   kind   TEXT NOT NULL CHECK (kind IN ('switch','server')),
   grp    TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'ok'
+);
+CREATE TABLE IF NOT EXISTS credentials (
+  device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+  username  TEXT NOT NULL,
+  password  TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sessions (
   id         TEXT PRIMARY KEY,
@@ -32,15 +41,25 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   content    TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
+CREATE TABLE IF NOT EXISTS settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
 "#;
 
-/// 初始化数据库并写入种子设备数据
+/// 初始化数据库：建表 + 旧库迁移 + 种子设备
 pub fn init(dir: &Path) -> AppResult<Db> {
     std::fs::create_dir_all(dir)?;
     let conn = Connection::open(dir.join("shellbuddy.db"))?;
     conn.execute_batch(SCHEMA)?;
+    migrate(&conn);
     seed(&conn)?;
     Ok(Db(Mutex::new(conn)))
+}
+
+/// 旧库迁移：为已存在的 devices 表补充 port 列（列已存在时忽略报错）
+fn migrate(conn: &Connection) {
+    let _ = conn.execute("ALTER TABLE devices ADD COLUMN port INTEGER NOT NULL DEFAULT 22", []);
 }
 
 fn seed(conn: &Connection) -> AppResult<()> {
@@ -67,6 +86,21 @@ pub struct Device {
     pub kind: String,
     pub group: String,
     pub status: String,
+    /// 是否已配置登录凭证（有凭证才走 SSH 远程会话）
+    pub has_auth: bool,
+}
+
+/// 新增设备载荷（来自「添加服务器」对话框）
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewDevice {
+    pub name: String,
+    pub ip: String,
+    pub port: u16,
+    pub username: String,
+    pub password: String,
+    pub kind: String,
+    pub group: String,
 }
 
 /// 查询资产设备列表
@@ -74,7 +108,11 @@ pub struct Device {
 pub fn device_list(db: State<'_, Db>) -> Result<Vec<Device>, String> {
     let conn = db.0.lock().unwrap();
     let mut stmt = conn
-        .prepare("SELECT id, name, ip, kind, grp, status FROM devices ORDER BY id")
+        .prepare(
+            "SELECT d.id, d.name, d.ip, d.kind, d.grp, d.status, \
+                    EXISTS(SELECT 1 FROM credentials c WHERE c.device_id = d.id) \
+             FROM devices d ORDER BY d.id",
+        )
         .map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map([], |r| {
@@ -85,8 +123,104 @@ pub fn device_list(db: State<'_, Db>) -> Result<Vec<Device>, String> {
                 kind: r.get(3)?,
                 group: r.get(4)?,
                 status: r.get(5)?,
+                has_auth: r.get::<_, i64>(6)? != 0,
             })
         })
         .map_err(|e| e.to_string())?;
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
+/// 新增设备（含账号密码），成功后返回新设备
+#[tauri::command]
+pub fn device_add(db: State<'_, Db>, device: NewDevice) -> Result<Device, String> {
+    if device.name.trim().is_empty() || device.ip.trim().is_empty() {
+        return Err("名称与 IP 不能为空".to_string());
+    }
+    if device.kind != "switch" && device.kind != "server" {
+        return Err("设备类型不合法".to_string());
+    }
+
+    let conn = db.0.lock().unwrap();
+
+    let exists: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM devices WHERE name = ?1",
+            [&device.name],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if exists > 0 {
+        return Err(format!("同名设备「{}」已存在", device.name));
+    }
+
+    let id = uuid::Uuid::new_v4().to_string();
+    conn.execute(
+        "INSERT INTO devices (id, name, ip, port, kind, grp, status) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'ok')",
+        params![id, device.name.trim(), device.ip.trim(), device.port, device.kind, device.group.trim()],
+    )
+    .map_err(|e| e.to_string())?;
+
+    conn.execute(
+        "INSERT INTO credentials (device_id, username, password) VALUES (?1, ?2, ?3)",
+        params![id, device.username, device.password],
+    )
+    .map_err(|e| e.to_string())?;
+
+    Ok(Device {
+        id,
+        name: device.name.trim().to_string(),
+        ip: device.ip.trim().to_string(),
+        kind: device.kind,
+        group: device.group.trim().to_string(),
+        status: "ok".to_string(),
+        has_auth: true,
+    })
+}
+
+/// 查询设备的连接凭证（供 SSH 模块使用）
+pub fn device_credentials(
+    conn: &Connection,
+    device_id: &str,
+) -> Result<(String, u16, String, String), String> {
+    conn.query_row(
+        "SELECT d.ip, d.port, c.username, c.password \
+         FROM devices d JOIN credentials c ON c.device_id = d.id WHERE d.id = ?1",
+        [device_id],
+        |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, u16>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        },
+    )
+    .map_err(|_| "设备不存在或未配置登录凭证".to_string())
+}
+
+/// 读取设置项
+#[tauri::command]
+pub fn setting_get(db: State<'_, Db>, key: String) -> Result<Option<String>, String> {
+    use rusqlite::OptionalExtension;
+    let conn = db.0.lock().unwrap();
+    conn.query_row(
+        "SELECT value FROM settings WHERE key = ?1",
+        [key],
+        |r| r.get::<_, String>(0),
+    )
+    .optional()
+    .map_err(|e| e.to_string())
+}
+
+/// 写入设置项（存在则更新）
+#[tauri::command]
+pub fn setting_set(db: State<'_, Db>, key: String, value: String) -> Result<(), String> {
+    let conn = db.0.lock().unwrap();
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2) \
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![key, value],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
 }

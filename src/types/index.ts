@@ -1,5 +1,8 @@
 export type EnvMode = "switch" | "server";
 
+/** 主题模式（VSCode 风格） */
+export type ThemeMode = "dark" | "light" | "midnight";
+
 export type DeviceStatus = "ok" | "warn";
 
 /** 资产设备（交换机 / 服务器） */
@@ -10,6 +13,19 @@ export interface Device {
   kind: EnvMode;
   group: string;
   status: DeviceStatus;
+  /** 是否已配置登录凭证（有凭证才走 SSH 远程会话） */
+  hasAuth: boolean;
+}
+
+/** 新增设备载荷（添加服务器对话框提交） */
+export interface NewDevicePayload {
+  name: string;
+  ip: string;
+  port: number;
+  username: string;
+  password: string;
+  kind: EnvMode;
+  group: string;
 }
 
 /** AI 副驾消息 */
